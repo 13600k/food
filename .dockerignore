@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+node_modules
+dist
+data
+*.sqlite*
+test-results
+playwright-report
+tests
+docs
+.impeccable
+.claude
+*.md
