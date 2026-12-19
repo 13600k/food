@@ -7,7 +7,7 @@ import { DishArt } from './food-art.tsx';
 import { Icon } from './icons.tsx';
 import { amount, useDishButton } from './nutrition.tsx';
 import type { Sort } from './url.ts';
-import { hallSummary, type Arranged, type ArrangedBlock } from './view.ts';
+import { hallNotes, hallSummary, ownStudentLines, type Arranged, type ArrangedBlock } from './view.ts';
 
 export function DishRow({ dish, tag, sort, portion }: { dish: Dish; tag: string | null; sort: Sort; portion: string | null }) {
   const button = useDishButton(dish);
@@ -48,6 +48,7 @@ function BlockList({ block, venues, sort, showTags }: BlockProps) {
   return (
     <section class="block">
       <h3>{block.label}</h3>
+      {block.kind === 'boxed' && <p class="block-hint">Boxed meals you order ahead in Yale's app and pick up instead of eating in.</p>}
       <ul>
         {block.items.map(({ dish, venues: serving, portionVaries }) => (
           <DishRow key={dish.id} dish={dish} sort={sort} portion={portionVaries ? dish.serving : null} tag={showTags ? venueTag(short(serving), open) : null} />
@@ -130,6 +131,12 @@ export function Column({ group, title, subtitle, venues, menu, meal, mealName, d
         <ul class="hours">
           {hallSummary(venues, meal, date, now).map((line) => (
             <li key={line.text} data-state={line.state}>{line.text}{line.halls && `: ${line.halls.join(', ')}`}</li>
+          ))}
+          {ownStudentLines(venues, meal, date, now).map((line) => (
+            <li key={line.text}>{line.text}{line.halls && `: ${line.halls.join(', ')}`}</li>
+          ))}
+          {hallNotes(venues).map((line) => (
+            <li key={line.text}>{line.halls && `${line.halls.join(', ')}: `}{line.text} <a href={line.url}>Yale's notice</a></li>
           ))}
         </ul>
       </header>

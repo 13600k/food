@@ -237,6 +237,45 @@ test('a day without menus points to days that have them', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Brunch' })).toBeVisible();
 });
 
+test('a bowl in a pick says how to build it, station by station', async ({ page }) => {
+  await open(page, '/?goal=fiber');
+  const bowl = page.locator('.plate li', { hasText: 'Mediterranean Bowl' }).first();
+  await expect(bowl.getByText('Build it yourself')).toBeVisible();
+  const stations = bowl.locator('dt');
+  await expect(stations.first()).toBeVisible();
+  expect(await stations.allTextContents()).toContain('Salad bar');
+  expect((await stations.allTextContents()).at(-1)).toBe('Dressings');
+  await expect(bowl.locator('dd').first()).toContainText(/beans|chickpeas/);
+  await noSideScroll(page);
+});
+
+test('the nutrition card of a bowl says how to build it too', async ({ page }) => {
+  await open(page, '/?goal=fiber');
+  await page.locator('.plate-dish', { hasText: 'Mediterranean Bowl' }).first().click();
+  const card = page.locator('.facts');
+  await expect(card.getByText('Build it yourself')).toBeVisible();
+  await expect(card.locator('dt', { hasText: 'Dressings' })).toBeVisible();
+});
+
+test('halls say when only their own students can eat there', async ({ page }) => {
+  await open(page);
+  if (isPhone(page)) await page.getByRole('button', { name: /Morse/ }).first().click();
+  await expect(page.locator('.hours').getByText('Own students only until 6:15 PM: Morse, Stiles')).toBeVisible();
+  await noSideScroll(page);
+});
+
+test('when Yale closes every hall, the page says why and until when', async ({ page }) => {
+  await page.goto('/?d=2026-12-24&m=dinner');
+  await expect(page.getByText('All 14 dining halls are closed for winter recess through January 14.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Go to Saturday, December 19' })).toBeVisible();
+});
+
+test('Smart Meals are marked as ordered ahead', async ({ page }) => {
+  await open(page);
+  await page.getByText('Always available').first().click();
+  await expect(page.getByText("Boxed meals you order ahead in Yale's app").first()).toBeVisible();
+});
+
 test('every dish has a drawing that exists', async ({ page }) => {
   await open(page, '/?m=lunch');
   const bare = await page.evaluate(() =>
@@ -289,7 +328,7 @@ test('a failed load offers a retry that works', async ({ page: _ }, info) => {
   const context = await _.context().browser()!.newContext(info.project.use);
   const page = await context.newPage();
   await page.route('**/api/day*', (route) => route.abort());
-  await page.goto('http://127.0.0.1:8499/?d=2026-12-17');
+  await page.goto(`${info.project.use.baseURL}/?d=2026-12-17`);
   await expect(page.getByText("Menus couldn't load")).toBeVisible();
   await page.unroute('**/api/day*');
   await page.getByRole('button', { name: 'Try again' }).click();

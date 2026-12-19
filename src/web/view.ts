@@ -1,5 +1,5 @@
 import { checkDish } from '../shared/filter.ts';
-import { venueStatus, type VenueStatus } from '../shared/time.ts';
+import { ownStudentsOnly, venueStatus, type VenueStatus } from '../shared/time.ts';
 import type { Block, Dish, GroupId, MealId, Plate, Venue } from '../shared/types.ts';
 import type { ViewState } from './url.ts';
 
@@ -74,25 +74,45 @@ function sortItems(items: ArrangedBlock['items'], sort: ViewState['sort']) {
   });
 }
 
-export interface HallLine {
+interface NamedLine {
   text: string;
-  state: VenueStatus['state'] | 'none';
   /** Null when the line covers every hall in the group. */
   halls: string[] | null;
 }
 
+export interface HallLine extends NamedLine {
+  state: VenueStatus['state'] | 'none';
+}
+
 const STATE_ORDER: HallLine['state'][] = ['open', 'later', 'other-day', 'closed', 'unknown', 'none'];
 
+/** One line per distinct text, with the halls it applies to. */
+function byText(venues: Venue[], textFor: (venue: Venue) => string | null): NamedLine[] {
+  const lines = Map.groupBy(venues, textFor);
+  lines.delete(null);
+  return [...lines].map(([text, halls]) => ({ text: text!, halls: halls.length === venues.length ? null : halls.map((v) => v.short) }));
+}
+
+/** Why a hall isn't serving a meal. */
+export const whyNot = (venue: Venue, meal: MealId) => venue.closed ?? (venue.noMenu.includes(meal) ? 'No menu posted' : 'Not serving');
+
 export function hallSummary(venues: Venue[], meal: MealId, date: string, now: Date): HallLine[] {
-  const lines = new Map<string, { state: HallLine['state']; halls: string[] }>();
-  for (const venue of venues) {
+  const states = new Map<string, HallLine['state']>();
+  return byText(venues, (venue) => {
     const { state, text } = venue.serves.includes(meal)
       ? venueStatus(venue, meal, date, now)
-      : { state: 'none' as const, text: 'Not serving' };
-    if (!lines.has(text)) lines.set(text, { state, halls: [] });
-    lines.get(text)!.halls.push(venue.short);
-  }
-  return [...lines]
-    .map(([text, { state, halls }]) => ({ text, state, halls: halls.length === venues.length ? null : halls }))
+      : { state: 'none' as const, text: whyNot(venue, meal) };
+    states.set(text, state);
+    return text;
+  })
+    .map((line) => ({ ...line, state: states.get(line.text)! }))
     .sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state));
+}
+
+export const ownStudentLines = (venues: Venue[], meal: MealId, date: string, now: Date) =>
+  byText(venues, (venue) => ownStudentsOnly(venue, meal, date, now));
+
+/** What Yale posted about these halls, each note once. */
+export function hallNotes(venues: Venue[]) {
+  return byText(venues, (venue) => venue.note?.text ?? null).map((line) => ({ ...line, url: venues.find((v) => v.note?.text === line.text)!.note!.url }));
 }

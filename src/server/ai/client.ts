@@ -1,9 +1,12 @@
 export type Priority = 'person' | 'background';
 
-interface Options {
+export interface AiSettings {
   baseUrl: string;
   key: string;
   model: string;
+}
+
+interface Options extends AiSettings {
   fetch?: typeof fetch;
   timeoutMs?: number;
 }
@@ -26,6 +29,10 @@ export class AiClient {
 
   constructor(options: Options) {
     this.#options = { fetch, timeoutMs: 120_000, ...options };
+  }
+
+  get model() {
+    return this.#options.model;
   }
 
   async json(system: string, user: string, { priority, maxTokens = 1_000 }: { priority: Priority; maxTokens?: number }): Promise<unknown> {

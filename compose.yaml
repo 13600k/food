@@ -7,12 +7,11 @@ services:
     # app exits and Docker keeps retrying until it is.
     network_mode: host
     restart: unless-stopped
+    # The AI address, model and key. deploy.sh copies this file over.
     env_file: .env
     environment:
       HOST: 100.74.163.111
-      PORT: "8420"
-      # The tailnet address of mw1max. Its bare name resolves to a campus address here.
-      AI_BASE_URL: http://100.108.180.68:8787/v1
+      PORT: "5940"
     volumes:
       - data:/data
     read_only: true

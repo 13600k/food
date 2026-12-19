@@ -7,13 +7,17 @@ import { DayCache } from '../../src/server/day.ts';
 import { NutrisliceApi } from '../../src/server/nutrislice.ts';
 import { Refresher } from '../../src/server/refresh.ts';
 import { Store } from '../../src/server/store.ts';
+import { YaleSite } from '../../src/server/yale-site.ts';
 import { fakeAi } from './fake-ai.ts';
 import { fakeNutrislice } from './fake-nutrislice.ts';
+import { fakeYale } from './fake-yale.ts';
 
 /** The real app on saved menus from Thursday, December 17, 2026, with a scripted AI. */
 const now = () => new Date('2026-12-17T22:30:00Z');
 const store = new Store(':memory:');
-await new Refresher({ store, api: new NutrisliceApi({ fetch: fakeNutrislice().fetch }), now }).refreshWeek('2026-12-17');
+const refresher = new Refresher({ store, api: new NutrisliceApi({ fetch: fakeNutrislice().fetch }), yale: new YaleSite({ fetch: fakeYale().fetch }), now });
+await refresher.refreshWeek('2026-12-17');
+await refresher.refreshYale();
 
 const ai = fakeAi(async (prompt) => {
   const ids = [...prompt.matchAll(/^#(\d+)/gm)].map((m) => Number(m[1]));
@@ -31,4 +35,4 @@ await new Estimator({ store, ai: client, now }).run('2026-12-17', '2026-12-17');
 
 const days = new DayCache(store, now);
 const app = createApp({ days, picks: new PickService({ store, ai: client, day: (d) => days.get(d), now }), webRoot: 'dist' });
-serve({ fetch: app.fetch, hostname: '127.0.0.1', port: 8499 });
+serve({ fetch: app.fetch, hostname: '127.0.0.1', port: Number(process.env.E2E_PORT ?? 8499) });

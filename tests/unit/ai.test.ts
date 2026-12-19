@@ -190,6 +190,26 @@ describe('meal picks', () => {
     for (const goal of ['fiber', 'balanced', 'plant'] as const)
       for (const p of s.request(request({ goal, meal: 'dinner' })).quick) for (const d of p.dishes) expect(basics.has(d)).toBe(false);
   });
+  test('Smart Meals are ordered ahead and boxed, so no plate includes one and the AI never sees them', async () => {
+    const blocks = Object.values(menu.meals.dinner).flat();
+    const boxed = new Set(blocks.filter((b) => b.kind === 'boxed').flatMap((b) => b.items.map((i) => i.dish)));
+    const names = [...boxed].map((d) => menu.dishes[d]!.name);
+    expect(names).toContain('Falafel Pita');
+    const ai = fakeAi((p) => JSON.stringify({ plates: [{ dishes: lightest(p, 'PC', 2), why: 'ok' }] }));
+    const s = service(ai.fetch);
+    for (const goal of ['fiber', 'protein', 'light', 'balanced', 'plant'] as const) {
+      const reply = await settle(s, request({ goal, meal: 'dinner' }));
+      for (const d of [...reply.quick, ...reply.ai].flatMap((p) => p.dishes)) expect(boxed.has(d)).toBe(false);
+    }
+    expect(ai.requests.map((r) => r.messages.at(-1)!.content).join()).not.toMatch(/Falafel Pita|Smart Meal/);
+  });
+  test('a different model gives its own picks instead of the last one\'s', async () => {
+    const answer = (why: string) => fakeAi((p) => JSON.stringify({ plates: [{ dishes: lightest(p, 'PC', 2), why }] }));
+    const [one, two] = [answer('From the first.'), answer('From the second.')];
+    expect((await settle(service(one.fetch), request())).ai[0]!.reason).toBe('From the first.');
+    expect((await settle(service(two.fetch), request())).ai[0]!.reason).toBe('From the first.');
+    expect((await settle(service(two.fetch, { model: 'other' }), request())).ai[0]!.reason).toBe('From the second.');
+  });
   test('a quick plate is built around one main unless protein is the point', () => {
     const s = service(fakeAi(() => '{}').fetch);
     const mains = new Set(Object.values(menu.meals.lunch).flat().filter((b) => ['main', 'pizza'].includes(b.kind)).flatMap((b) => b.items.map((i) => i.dish)));

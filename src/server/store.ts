@@ -2,10 +2,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import type { Dish, Nutrition } from '../shared/types.ts';
 import type { Week } from './normalize.ts';
+import type { Notice, StandardHours } from './yale-site.ts';
 
 export interface StoredWeek extends Week {
   etag: string | null;
   fetchedAt: string;
+}
+
+/** Hours as Yale Hospitality posts them on its own site. */
+export interface YaleHours {
+  standard: StandardHours;
+  notices: Notice[];
 }
 
 export type HoursByMenu = Record<string, Record<string, ([start: string, end: string] | null)[]>>;
@@ -118,6 +125,16 @@ export class Store {
   addresses(): Record<string, string> {
     const row = this.#db.prepare("SELECT json FROM meta WHERE key = 'addresses'").get();
     return row ? JSON.parse(String(row.json)) : {};
+  }
+
+  yale(): YaleHours | null {
+    const row = this.#db.prepare("SELECT json FROM meta WHERE key = 'yale'").get();
+    return row ? JSON.parse(String(row.json)) : null;
+  }
+
+  saveYale(standard: StandardHours, notices: Notice[]) {
+    this.#db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)').run('yale', JSON.stringify({ standard, notices } satisfies YaleHours));
+    this.version++;
   }
 
   estimate(dish: Dish): { nutrition: Nutrition | null; attempts: number } | null {
