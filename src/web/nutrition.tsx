@@ -1,6 +1,7 @@
 import { createContext } from 'preact';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Dish, Nutrition, Venue } from '../shared/types.ts';
+import { DishArt } from './food-art.tsx';
 import { Icon } from './icons.tsx';
 
 /** "280", "~280" for an estimate, "–" when nothing was published. */
@@ -32,7 +33,7 @@ function NutritionCard({ dish, halls, titleId }: { dish: Dish; halls: string[]; 
   const about = dish.source === 'estimate' ? '~' : '';
   return (
     <div class="facts">
-      <h2 id={titleId}>{dish.name}</h2>
+      <header class="facts-head"><DishArt dish={dish} /><h2 id={titleId}>{dish.name}</h2></header>
       <p class="facts-meta">{[dish.serving && `Serving: ${dish.serving}`, halls.length > 0 && `At ${halls.join(', ')}`].filter(Boolean).join('. ')}</p>
       {dish.description && <p>{dish.description}</p>}
       {dish.warning && <p class="doubt"><Icon name="alert" /> {dish.warning}</p>}

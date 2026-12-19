@@ -1,6 +1,6 @@
 import { checkDish } from '../shared/filter.ts';
 import { venueStatus, type VenueStatus } from '../shared/time.ts';
-import type { Block, Dish, MealId, Venue } from '../shared/types.ts';
+import type { Block, Dish, GroupId, MealId, Plate, Venue } from '../shared/types.ts';
 import type { ViewState } from './url.ts';
 
 export interface ArrangedBlock extends Omit<Block, 'items'> {
@@ -17,6 +17,22 @@ type Choices = Pick<ViewState, 'search' | 'sort' | 'diet' | 'avoid' | 'venues'>;
 
 export const visibleVenues = (venues: Venue[], chosen: string[]) =>
   chosen.length === 0 ? venues : venues.filter((v) => chosen.includes(v.id));
+
+/** Suggested plates in the order of the columns below them, so the first plate belongs to the first column. */
+export function inColumnOrder(plates: Plate[], venues: Venue[], columns: GroupId[]): Plate[] {
+  const column = (plate: Plate) => {
+    const at = columns.indexOf(venues.find((v) => v.id === plate.venues[0])?.group ?? 'more');
+    return at === -1 ? columns.length : at;
+  };
+  return plates.toSorted((a, b) => column(a) - column(b));
+}
+
+/** Adds the best plate by the numbers for each line the AI left out, so there is still one for every column. */
+export function fillLines(ai: Plate[], quick: Plate[], venues: Venue[]): Plate[] {
+  const line = (plate: Plate) => venues.find((v) => v.id === plate.venues[0])?.group;
+  const have = new Set(ai.map(line));
+  return ai.length === 0 ? [] : [...ai, ...quick.filter((plate) => !have.has(line(plate))).slice(0, Math.max(0, 3 - ai.length))];
+}
 
 /** Applies search, filters and sorting to one group's menu, and counts what the filters hid. */
 export function arrange(blocks: Block[], dishes: Record<string, Dish>, choices: Choices): Arranged {

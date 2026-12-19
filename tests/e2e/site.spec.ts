@@ -181,11 +181,36 @@ test('plates come at once, then the AI answer', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Find plates' }).click();
   await expect(page.locator('.plate')).toHaveCount(3);
   await expect(page.getByRole('status')).toContainText('The AI is choosing');
-  await expect(page.getByText('A warm bowl with something green beside it.')).toBeVisible();
+  // The server sends the AI two requests at a time, so other tests' requests can be ahead of this one.
+  await expect(page.getByText('A warm bowl with something green beside it.')).toBeVisible({ timeout: 12_000 });
   await expect(page.getByRole('status')).toContainText('Chosen by AI');
+  // The scripted AI only answers for the Blue Line, so the other two are filled in, and say so.
+  await expect(page.locator('.picks > .plates .plate')).toHaveCount(3);
+  await expect(page.locator('.picks > .plates').getByText('Picked by the numbers, not the AI.')).toHaveCount(2);
   await noSideScroll(page);
   await page.getByRole('button', { name: 'Close picks' }).click();
   await expect(page.locator('.picks')).toHaveCount(0);
+});
+
+test('plates come in the same order as the columns, even after starring a hall', async ({ page }) => {
+  test.skip(isPhone(page), 'phones show one column at a time');
+  const lines = (selector: string) => page.locator(selector).evaluateAll((all) => all.map((el) => el.getAttribute('data-line')));
+  await open(page, '/?goal=fiber');
+  await expect(page.locator('.plate').first()).toBeVisible();
+  expect(await lines('.columns[data-count] .column')).toEqual(['a', 'b', 'c']);
+  expect(await lines('.picks > .plates .plate')).toEqual(['a', 'b', 'c']);
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('button', { name: 'Favorite Pierson' }).click();
+  expect(await lines('.columns[data-count] .column')).toEqual(['c', 'a', 'b']);
+  expect(await lines('.picks > .plates .plate')).toEqual(['c', 'a', 'b']);
+});
+
+test('each group has its own color, without spelling it out', async ({ page }) => {
+  await open(page);
+  const colors = await page.locator(isPhone(page) ? '.group-tabs button' : '.column').evaluateAll((all) =>
+    all.filter((el) => el.getAttribute('data-line') !== 'more').map((el) => getComputedStyle(el).getPropertyValue('--hue')));
+  expect(new Set(colors).size).toBe(3);
+  await expect(page.locator('body')).not.toContainText(/(Gold|Blue|Purple) Line/);
 });
 
 test('a typed request shows the limits it understood', async ({ page }) => {
@@ -210,6 +235,54 @@ test('a day without menus points to days that have them', async ({ page }) => {
   await page.getByRole('button', { name: 'Go to Saturday, December 19' }).click();
   await expect(page.locator('.dish').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Brunch' })).toBeVisible();
+});
+
+test('every dish has a drawing that exists', async ({ page }) => {
+  await open(page, '/?m=lunch');
+  const bare = await page.evaluate(() =>
+    [...document.querySelectorAll('.dish')]
+      .filter((row) => !document.querySelector(row.querySelector('svg.food use')?.getAttribute('href') ?? '#none'))
+      .map((row) => row.textContent));
+  expect(bare).toEqual([]);
+});
+
+test('nothing spills sideways at in-between widths', async ({ page }) => {
+  test.skip(page.viewportSize()!.width !== 1440, 'resizes one desktop window');
+  await open(page, '/?m=breakfast'); // the longest meal name
+  for (const width of [960, 1100, 1181, 1321, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    await noSideScroll(page);
+    const spills = await page.evaluate(() => [...document.querySelectorAll('.halls')].filter((list) => list.scrollWidth > list.clientWidth).length);
+    expect(spills, `emblem rows wider than their column at ${width}px`).toBe(0);
+    const [title, day] = [(await page.locator('h1').boundingBox())!, (await page.locator('.day').boundingBox())!];
+    expect(day.x, `the date wraps under the meal at ${width}px`).toBeGreaterThan(title.x + 100);
+  }
+});
+
+test('all fourteen college emblems load', async ({ page }) => {
+  await open(page);
+  const crests = page.locator(isPhone(page) ? '.group-tabs .crest' : '.halls .crest');
+  await expect(crests).toHaveCount(14);
+  await expect.poll(() => crests.evaluateAll((all) => all.filter((img) => (img as HTMLImageElement).naturalWidth === 0).length)).toBe(0);
+});
+
+test('the header pictures the meal, and only moves once the meal changes', async ({ page }) => {
+  await open(page);
+  const pictured = () => page.locator('.spread svg').evaluateAll((all) => all.map((svg) => svg.getAttribute('data-food')));
+  const dinner = await pictured();
+  expect(dinner.length).toBeGreaterThan(4);
+  expect(new Set(dinner).size).toBe(dinner.length);
+  await expect(page.locator('.spread')).not.toHaveAttribute('data-moved');
+  await page.getByRole('button', { name: 'Lunch' }).click();
+  await expect(page.locator('h1')).toContainText('Lunch');
+  expect(await pictured()).not.toEqual(dinner);
+  await expect(page.locator('.spread')).toHaveAttribute('data-moved');
+});
+
+test('the header leaves room for the menu on a small phone', async ({ page }) => {
+  test.skip(page.viewportSize()!.width !== 375, 'measured on the smallest size');
+  await open(page);
+  expect((await page.locator('.dish').first().boundingBox())!.y).toBeLessThanOrEqual(560);
 });
 
 test('a failed load offers a retry that works', async ({ page: _ }, info) => {

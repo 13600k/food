@@ -52,4 +52,7 @@ export const VENUES: VenueConfig[] = [
   place('west', '58591', [28157], 'West Campus Café', 'West Campus', 'WC', ['lunch']),
 ];
 
+/** Yale's names for the groups. Each college's logo on Nutrislice carries a dot in its line's color. */
+export const LINES: Partial<Record<GroupId, string>> = { a: 'Gold Line', b: 'Blue Line', c: 'Purple Line' };
+
 export const SOURCES = VENUES.flatMap((v) => v.menuTypes.map((menuType) => ({ schoolId: v.schoolId, menuType })));

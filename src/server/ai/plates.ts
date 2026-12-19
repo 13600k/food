@@ -1,5 +1,6 @@
 import { GOALS, type GoalId } from '../../shared/goals.ts';
 import type { BlockItem, DayMenu, Dish, GroupId, MealId, Plate, StationKind } from '../../shared/types.ts';
+import { LINES } from '../groups.ts';
 
 export interface Candidate {
   dish: Dish;
@@ -77,6 +78,25 @@ export function makePlate(candidates: Candidate[], reason: string): Plate | null
   };
 }
 
+const MOST_PLATES = 3;
+
+/** Up to three plates: the best from each line, then the next best from anywhere if a line has none. Expects the best first. */
+export function onePerLine<T>(plates: T[], groupOf: (plate: T) => GroupId, clashes: (plate: T, chosen: T[]) => boolean): T[] {
+  const chosen: T[] = [];
+  const lines = new Set<GroupId>();
+  for (const plate of plates) {
+    const group = groupOf(plate);
+    if (!(group in LINES) || lines.has(group) || clashes(plate, chosen)) continue;
+    lines.add(group);
+    chosen.push(plate);
+  }
+  for (const plate of plates) {
+    if (chosen.length >= MOST_PLATES) break;
+    if (!chosen.includes(plate) && !clashes(plate, chosen)) chosen.push(plate);
+  }
+  return chosen;
+}
+
 /** The best plates by the numbers alone: instant, and the fallback when the AI is away. */
 export function quickPlates(candidates: Candidate[], goals: GoalId[]): Plate[] {
   const [min, max] = calorieRange(goals);
@@ -92,7 +112,8 @@ export function quickPlates(candidates: Candidate[], goals: GoalId[]): Plate[] {
         const totals = addUp(chosen.map((c) => c.dish));
         const outside = Math.max(0, min - totals.calories, totals.calories - max);
         const value = score(totals, goals) - outside * 0.05 - (chosen.length === 4 ? 0.5 : 0);
-        ranked.set(chosen.map((c) => c.dish.id).sort().join(), { value, dishes: chosen });
+        // Lines can share dishes, and each needs its own plates to choose from.
+        ranked.set(`${chosen[0]!.group}|${chosen.map((c) => c.dish.id).sort().join()}`, { value, dishes: chosen });
       }
       if (chosen.length === 4) return;
       for (let i = from; i < pool.length; i++) {
@@ -104,14 +125,12 @@ export function quickPlates(candidates: Candidate[], goals: GoalId[]): Plate[] {
     visit(0, []);
   }
 
-  const picked: Candidate[][] = [];
-  for (const { dishes } of [...ranked.values()].sort((a, b) => b.value - a.value)) {
-    const anchors = new Set(picked.flat().filter(isAnchor).map((c) => c.dish.recipe));
-    if (dishes.some((c) => anchors.has(c.dish.recipe))) continue;
-    picked.push(dishes);
-    if (picked.length === 3) break;
-  }
-  return picked.flatMap((dishes) => {
+  const best = [...ranked.values()].sort((a, b) => b.value - a.value).map((r) => r.dishes);
+  const sameMain = (dishes: Candidate[], chosen: Candidate[][]) => {
+    const anchors = new Set(chosen.flat().filter(isAnchor).map((c) => c.dish.recipe));
+    return dishes.some((c) => anchors.has(c.dish.recipe));
+  };
+  return onePerLine(best, (dishes) => dishes[0]!.group, sameMain).flatMap((dishes) => {
     const plate = makePlate(dishes, '');
     return plate ? [{ ...plate, reason: plainReason(plate.totals, goals) }] : [];
   });

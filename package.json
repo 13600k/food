@@ -13,7 +13,8 @@
     "start": "node src/server/index.ts",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "art:check": "node scripts/survey-dishes.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource/bowlby-one": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",

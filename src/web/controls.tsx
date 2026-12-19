@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { AVOIDABLE, type Avoidable } from '../shared/filter.ts';
 import { GOALS, PRESETS } from '../shared/goals.ts';
 import { addDays } from '../shared/time.ts';
-import { MEALS, type MealId, type Venue } from '../shared/types.ts';
+import { MEALS, type GroupId, type MealId, type Venue } from '../shared/types.ts';
+import { Crest } from './crest.tsx';
 import { Icon } from './icons.tsx';
 import type { View } from './data.ts';
 import { SORTS, type Sort, type ViewState } from './url.ts';
@@ -68,6 +69,8 @@ export function Ask({ state, go }: Pick<View, 'state' | 'go'>) {
   );
 }
 
+const HALL_GROUPS: GroupId[] = ['a', 'b', 'c', 'more'];
+
 interface ToolbarProps extends View {
   venues: Venue[];
   onClear: () => void;
@@ -131,16 +134,18 @@ export function Toolbar({ state, go, stars, toggleStar, venues, onClear }: Toolb
         </fieldset>
         <fieldset>
           <legend>Halls</legend>
-          <div class="options">
-            {venues.map((v) => (
-              <span key={v.id} class="hall-option">
-                <label class="option"><input type="checkbox" checked={state.venues.includes(v.id)} onChange={() => go({ venues: toggle(state.venues, v.id) })} />{v.short}</label>
-                <button type="button" class="star" aria-pressed={stars.includes(v.id)} aria-label={`Favorite ${v.short}`} onClick={() => toggleStar(v.id)}>
-                  <Icon name="star" filled={stars.includes(v.id)} />
-                </button>
-              </span>
-            ))}
-          </div>
+          {HALL_GROUPS.map((group) => (
+            <div key={group} class="options hall-line" data-line={group}>
+              {venues.filter((v) => v.group === group).map((v) => (
+                <span key={v.id} class="hall-option">
+                  <label class="option"><input type="checkbox" checked={state.venues.includes(v.id)} onChange={() => go({ venues: toggle(state.venues, v.id) })} /><Crest venue={v.id} />{v.short}</label>
+                  <button type="button" class="star" aria-pressed={stars.includes(v.id)} aria-label={`Favorite ${v.short}`} onClick={() => toggleStar(v.id)}>
+                    <Icon name="star" filled={stars.includes(v.id)} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ))}
           <p class="fine">Choose halls to see only those. Star your favorites to list their group first.</p>
         </fieldset>
       </div>
