@@ -11,7 +11,8 @@ export interface Candidate {
   score: number;
 }
 
-const NOT_FOOD_FOR_A_PLATE: StationKind[] = ['drink', 'condiment', 'dessert', 'basic'];
+/** Yale doesn't allow a boxed Smart Meal and eating in at the same meal. */
+const NOT_FOOD_FOR_A_PLATE: StationKind[] = ['drink', 'condiment', 'dessert', 'basic', 'boxed'];
 const ANCHORS: StationKind[] = ['main', 'pizza', 'soup', 'breakfast'];
 const MOST_OF_A_KIND: Partial<Record<StationKind, number>> = { breakfast: 2, side: 2 };
 const MIN_CALORIES = 20;

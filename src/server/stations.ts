@@ -33,7 +33,7 @@ const KNOWN: [RegExp, Partial<Station>][] = [
   [/^SALAD BAR (ACCOMPANIMENTS|TOPPINGS)$/, { label: 'Salad toppings', kind: 'salad', section: 'always' }],
   [/^SALAD BAR$/, { label: 'Salad bar', kind: 'salad', section: 'always' }],
   [/^BOWLS$/, { label: 'Build-your-own bowls', kind: 'staple', section: 'always' }],
-  [/^SMART MEALS$/, { label: 'Smart Meals', kind: 'staple', section: 'always' }],
+  [/^SMART MEALS$/, { label: 'Smart Meals', kind: 'boxed', section: 'always' }],
   [/^GLUTEN FRIENDLY$/, { label: 'Gluten-friendly basics', kind: 'basic', section: 'always' }],
   [/FRUIT$/, { label: 'Fresh fruit', kind: 'fruit', section: 'always' }],
   [/^CEREAL$/, { label: 'Cereal', kind: 'cereal', section: 'always' }],

@@ -14,11 +14,13 @@
     "check": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "art:check": "node scripts/survey-dishes.ts"
+    "art:check": "node scripts/survey-dishes.ts",
+    "ai:check": "node --env-file-if-exists=.env scripts/check-ai.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
     "hono": "^5.0.3",
+    "node-html-parser": "^9.0.22",
     "preact": "^11.3.0"
   },
   "devDependencies": {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { bowlSteps } from '../shared/bowl.ts';
 import { artForMenu, headerArt, type ArtId } from '../shared/food-art.ts';
 import { GOALS } from '../shared/goals.ts';
 import { addDays, defaultMeal, formatTime, todayInNewHaven } from '../shared/time.ts';
@@ -11,7 +12,7 @@ import { useDay, useMedia, useNow, usePicks, useView } from './data.ts';
 import { Icon } from './icons.tsx';
 import { NutritionPanel, NutritionProvider, NutritionSheet, useNutrition } from './nutrition.tsx';
 import { Picks } from './picks.tsx';
-import { arrange, visibleVenues } from './view.ts';
+import { arrange, visibleVenues, whyNot } from './view.ts';
 import { YaleLogo } from './yale-logo.tsx';
 
 const GROUPS: GroupId[] = ['a', 'b', 'c', 'more'];
@@ -63,6 +64,7 @@ export function App() {
   const serving = open && menu
     ? [...new Set(Object.values(menu.meals[meal]).flat().flatMap((b) => b.items.filter((i) => i.dish === open.dish).flatMap((i) => i.venues)))]
     : [];
+  const bowl = open && menu ? bowlSteps(open.dish, menu, meal, serving) : null;
 
   return (
     <DishArtMap.Provider value={art}><NutritionProvider value={nutrition.context}>
@@ -123,14 +125,14 @@ export function App() {
       </main>
 
       <footer>
-        <p>Unofficial, and not run by Yale. Menus, hours and allergens come from <a href="https://yalehospitality.nutrislice.com/">Yale Hospitality on Nutrislice</a>.</p>
-        <p>Numbers marked ~ are rough AI estimates. Halls may keep different hours around breaks. Drawings show the kind of dish, not how it looks today.</p>
+        <p>Unofficial, and not run by Yale. Menus and allergens come from <a href="https://yalehospitality.nutrislice.com/">Yale Hospitality on Nutrislice</a>, and hours from <a href="https://hospitality.yale.edu/hours-locations">Yale Hospitality's own site</a>.</p>
+        <p>Numbers marked ~ are rough AI estimates. Drawings show the kind of dish, not how it looks today.</p>
       </footer>
 
       {open && openDish && menu && (touch ? (
-        open.pinned && <NutritionSheet opened={open} dish={openDish} venues={menu.venues} serving={serving} onClose={nutrition.close} />
+        open.pinned && <NutritionSheet opened={open} dish={openDish} venues={menu.venues} serving={serving} bowl={bowl} onClose={nutrition.close} />
       ) : (
-        <NutritionPanel opened={open} dish={openDish} venues={menu.venues} serving={serving} onClose={nutrition.close}
+        <NutritionPanel opened={open} dish={openDish} venues={menu.venues} serving={serving} bowl={bowl} onClose={nutrition.close}
           onEnter={nutrition.keep} onLeave={nutrition.context.leave} />
       ))}
     </NutritionProvider></DishArtMap.Provider>
@@ -186,7 +188,9 @@ function Menus({ menu, meal, mealName, date, now, state, groups, clearFilters, g
       {more && (
         <section class="more" aria-labelledby="more-title">
           <h2 id="more-title">More places</h2>
-          {closed.length > 0 && <p class="where">Not serving {mealName.toLowerCase()}: {listHalls(closed.map((v) => v.short))}.</p>}
+          {[...Map.groupBy(closed, (v) => whyNot(v, meal).replace(/^Not serving$/, `Not serving ${mealName.toLowerCase()}`))].map(([why, venues]) => (
+            <p key={why} class="where">{why}: {listHalls(venues.map((v) => v.short))}.</p>
+          ))}
           <div class="columns">
             {places.map((v) => (
               <Column key={v.id} group="more" title={v.name} subtitle={v.address} venues={[v]}
@@ -220,12 +224,19 @@ function useSwipe(onSwipe?: (step: 1 | -1) => void) {
   };
 }
 
+/** "All 14 dining halls are closed for winter recess through January 14." */
+function allClosed(venues: Venue[]): string | null {
+  const halls = venues.filter((v) => v.group !== 'more');
+  const why = halls[0]?.closed;
+  return why && halls.every((v) => v.closed === why) ? `All ${halls.length} dining halls are ${why.charAt(0).toLowerCase()}${why.slice(1)}.` : null;
+}
+
 function NoMenus({ menu, date, onPick }: { menu: DayMenu; date: string; onPick: (date: string) => void }) {
   const { before, after } = menu.nearest;
   return (
     <div class="empty">
       <FoodArt id="plate" />
-      <p>No menus are published for {longDate(date)}. The halls may be closed, or the menu isn't posted yet.</p>
+      <p>{allClosed(menu.venues) ?? `No menus are published for ${longDate(date)}. The halls may be closed, or the menu isn't posted yet.`}</p>
       <p class="empty-links">
         {before && <button type="button" class="primary" onClick={() => onPick(before)}>Go to {longDate(before)}</button>}
         {after && <button type="button" class="primary" onClick={() => onPick(after)}>Go to {longDate(after)}</button>}

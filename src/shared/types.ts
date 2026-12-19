@@ -1,6 +1,9 @@
 export const MEALS = ['breakfast', 'lunch', 'dinner'] as const;
 export type MealId = (typeof MEALS)[number];
 
+export const mealRecord = <T>(value: (meal: MealId) => T) =>
+  Object.fromEntries(MEALS.map((meal) => [meal, value(meal)])) as Record<MealId, T>;
+
 export type GroupId = 'a' | 'b' | 'c' | 'more';
 
 export interface Nutrition {
@@ -52,12 +55,32 @@ export type StationKind =
   | 'breakfast'
   | 'salad'
   | 'staple'
+  /** Ordered ahead and picked up, never part of a plate. */
+  | 'boxed'
   | 'basic'
   | 'fruit'
   | 'cereal'
   | 'dessert'
   | 'drink'
   | 'condiment';
+
+/** A stretch of the day in New Haven, such as ['17:00', '19:30']. */
+export type Span = [start: string, end: string];
+
+/** A time when a college only admits its own students. */
+export interface OwnStudents {
+  span: Span;
+  /** Set when Yale says "every other week" without saying which. */
+  someWeeks: boolean;
+}
+
+/** Something Yale posted about a hall for one day, in its own words. */
+export interface HallNote {
+  text: string;
+  url: string;
+  /** Set when the note changes the hours in a way the site couldn't read, so none are shown. */
+  changesHours: boolean;
+}
 
 export interface Venue {
   id: string;
@@ -66,8 +89,14 @@ export interface Venue {
   code: string;
   group: GroupId;
   address: string;
-  hours: Record<MealId, [start: string, end: string] | null>;
+  hours: Record<MealId, Span | null>;
   serves: MealId[];
+  /** Why it is closed all day, ready to show, or null. */
+  closed: string | null;
+  /** Meals Yale lists hours for, though no menu is posted. */
+  noMenu: MealId[];
+  note: HallNote | null;
+  ownStudents: OwnStudents[];
 }
 
 export interface BlockItem {

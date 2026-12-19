@@ -1,18 +1,22 @@
+import { bowlSteps } from '../shared/bowl.ts';
 import { venueStatus } from '../shared/time.ts';
-import type { DayMenu, Dish, GroupId, MealId, PicksResponse, Plate } from '../shared/types.ts';
+import type { DayMenu, Dish, GroupId, MealId, PicksResponse, Plate, Venue } from '../shared/types.ts';
+import { BowlSteps } from './bowl.tsx';
 import { Crest } from './crest.tsx';
 import { DishArt } from './food-art.tsx';
 import { Icon } from './icons.tsx';
 import { amount, useDishButton } from './nutrition.tsx';
-import { fillLines, inColumnOrder } from './view.ts';
+import { fillLines, inColumnOrder, ownStudentLines } from './view.ts';
 
-function PlateDish({ dish }: { dish: Dish }) {
+function PlateDish({ dish, menu, meal, halls }: { dish: Dish; menu: DayMenu; meal: MealId; halls: Venue[] }) {
+  const bowl = bowlSteps(dish.id, menu, meal, halls.map((v) => v.id));
   return (
     <li>
       <button {...useDishButton(dish)} class="plate-dish">
         <span>{dish.name}</span>
         <span class="num">{amount(dish, 'calories')}</span>
       </button>
+      {bowl && <BowlSteps dish={dish} plan={bowl} halls={halls} />}
     </li>
   );
 }
@@ -34,8 +38,11 @@ function PlateView({ plate, menu, meal, now, filledIn }: { plate: Plate; menu: D
       </div>
       <h3>{orList.format(halls.map((v) => v.short))}</h3>
       <p class="plate-hours">{states.size === 1 ? [...states][0] : 'Hours vary by hall'}</p>
+      {ownStudentLines(halls, meal, menu.date, now).map((line) => (
+        <p key={line.text} class="plate-hours">{line.text}{line.halls && `: ${line.halls.join(', ')}`}</p>
+      ))}
       <p>{plate.reason}</p>
-      <ul>{dishes.map((d) => <PlateDish key={d.id} dish={d} />)}</ul>
+      <ul>{dishes.map((d) => <PlateDish key={d.id} {...{ menu, meal, halls }} dish={d} />)}</ul>
       <p class="plate-total">
         <strong>{about}{Math.round(t.calories)} cal</strong> <span>{about}{Math.round(t.protein)}g protein</span> <span>{about}{Math.round(t.fiber)}g fiber</span>
       </p>

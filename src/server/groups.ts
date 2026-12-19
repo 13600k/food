@@ -8,7 +8,7 @@ export interface VenueConfig {
   short: string;
   code: string;
   group: GroupId;
-  /** Meals to assume when the place publishes no hours. */
+  /** The meals its menu is for, however long it stays open. */
   meals: MealId[];
 }
 

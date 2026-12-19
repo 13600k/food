@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { readUrl, writeUrl, type ViewState } from '../../src/web/url.ts';
-import { arrange, fillLines, hallSummary, inColumnOrder, visibleVenues } from '../../src/web/view.ts';
+import { arrange, fillLines, hallSummary, ownStudentLines, inColumnOrder, visibleVenues } from '../../src/web/view.ts';
 import type { Block, Dish, Nutrition, Plate, Venue } from '../../src/shared/types.ts';
 
 const base: ViewState = { date: null, meal: null, group: null, goal: null, text: '', search: '', sort: 'menu', diet: null, avoid: [], venues: [] };
@@ -55,7 +55,7 @@ describe('what a column shows', () => {
 
 const venue = (short: string, dinner: [string, string] | null, serves = true): Venue => ({
   id: short, name: short, short, code: short, group: 'b', address: '',
-  hours: { breakfast: null, lunch: null, dinner }, serves: serves ? ['dinner'] : [],
+  hours: { breakfast: null, lunch: null, dinner }, serves: serves ? ['dinner'] : [], closed: null, noMenu: [], note: null, ownStudents: [],
 });
 
 describe('hall hours in a column heading', () => {
@@ -73,6 +73,22 @@ describe('hall hours in a column heading', () => {
   test('halls not serving are named', () => {
     expect(hallSummary([venue('Hopper', null, false), venue('Morse', ['17:00', '20:00'])], 'dinner', '2026-12-17', now).at(-1))
       .toEqual({ text: 'Not serving', state: 'none', halls: ['Hopper'] });
+  });
+  test('halls closed all day say why', () => {
+    const closed = { ...venue('Hopper', null, false), closed: 'Closed for winter recess' };
+    expect(hallSummary([closed, venue('Morse', ['17:00', '20:00'])], 'dinner', '2026-12-17', now).at(-1))
+      .toEqual({ text: 'Closed for winter recess', state: 'none', halls: ['Hopper'] });
+  });
+  test('a hall that is open but has no menu yet says so', () => {
+    expect(hallSummary([{ ...venue('Hopper', null, false), noMenu: ['dinner'] }], 'dinner', '2026-12-17', now)[0]!.text).toBe('No menu posted');
+  });
+  test('own-students times are grouped by hall too', () => {
+    const early = new Date('2026-12-17T21:00:00Z');
+    const limited = (short: string, end: string) => ({ ...venue(short, ['17:00', '20:00']), ownStudents: [{ span: ['17:00', end] as [string, string], someWeeks: false }] });
+    expect(ownStudentLines([limited('Morse', '18:15'), limited('Stiles', '18:15'), venue('Hopper', ['17:00', '19:30'])], 'dinner', '2026-12-17', early))
+      .toEqual([{ text: 'Own students only until 6:15 PM', halls: ['Morse', 'Stiles'] }]);
+    expect(ownStudentLines([limited('Morse', '18:15'), limited('Stiles', '18:15')], 'dinner', '2026-12-17', early))
+      .toEqual([{ text: 'Own students only until 6:15 PM', halls: null }]);
   });
 });
 

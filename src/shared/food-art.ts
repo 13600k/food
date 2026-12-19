@@ -116,7 +116,7 @@ const INGREDIENTS: Rule[] = [
 ];
 
 const FALLBACK: Record<StationKind, ArtId> = {
-  main: 'plate', side: 'plate', breakfast: 'plate', basic: 'plate', pizza: 'pizza', soup: 'soup', salad: 'salad', staple: 'bowl',
+  main: 'plate', side: 'plate', breakfast: 'plate', basic: 'plate', pizza: 'pizza', soup: 'soup', salad: 'salad', staple: 'bowl', boxed: 'bowl',
   fruit: 'fruit', cereal: 'cereal', dessert: 'cake', drink: 'drink', condiment: 'sauce',
 };
 

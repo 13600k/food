@@ -3,6 +3,9 @@ import { Store } from '../../src/server/store.ts';
 import { NutrisliceApi } from '../../src/server/nutrislice.ts';
 import { Refresher } from '../../src/server/refresh.ts';
 import { buildDay } from '../../src/server/day.ts';
+import { VENUES } from '../../src/server/groups.ts';
+import { YaleSite } from '../../src/server/yale-site.ts';
+import { fakeYale, type FakeYale } from '../support/fake-yale.ts';
 import { fakeNutrislice, fixture, type FakeApi } from '../support/fake-nutrislice.ts';
 
 let api: FakeApi;
@@ -149,5 +152,101 @@ describe('a day of menus', () => {
     for (const i of drinks) expect(menu.dishes[i.dish]!.warning).toBeNull();
     for (const b of blocks.filter((b) => ['main', 'soup', 'pizza'].includes(b.kind)))
       for (const i of b.items) if (zero(i.dish)) expect(menu.dishes[i.dish]!.warning).toMatch(/zero/);
+  });
+});
+
+describe("hours from Yale's own site", () => {
+  let site: FakeYale;
+  let yale: Refresher;
+  beforeEach(async () => {
+    site = fakeYale();
+    yale = new Refresher({
+      store, now: () => now,
+      api: new NutrisliceApi({ fetch: api.fetch, retryDelayMs: 0 }),
+      yale: new YaleSite({ fetch: site.fetch, retryDelayMs: 0 }),
+    });
+    await yale.refreshWeek('2026-12-17');
+    await yale.refreshYale();
+  });
+  const hall = (date: string, short: string) => day(date).venues.find((v) => v.short === short)!;
+  /** Copies one saved day's menus onto another date, as Nutrislice does when it posts menus for days the halls are closed. */
+  const postMenus = (from: string, to: string) => {
+    for (const key of Object.keys(fixture.menus)) {
+      const [school, menuType] = key.split('/') as [string, string];
+      const entries = store.week(school, Number(menuType), '2026-12-13')?.days[from];
+      const start = '2026-12-20';
+      if (entries) store.saveWeek(school, Number(menuType), start, { days: { ...store.week(school, Number(menuType), start)?.days, [to]: entries }, etag: null, fetchedAt: now.toISOString() }, []);
+    }
+  };
+
+  test("cafés whose hours Nutrislice leaves out get Yale's", () => {
+    expect(hall('2026-12-17', "Charley's").hours.lunch).toEqual(['11:00', '13:30']);
+    expect(hall('2026-12-17', 'Steep').hours).toMatchObject({ breakfast: ['08:00', '18:00'], lunch: ['08:00', '18:00'] });
+  });
+  test('a café open all day still only serves the meals on its menu', () => {
+    expect(hall('2026-12-17', 'Divinity').serves).toEqual(['lunch']);
+    expect(hall('2026-12-17', 'Steep').serves).toEqual(['breakfast', 'lunch']);
+  });
+  test('a hall with stray breakfast items is not serving when Yale lists no breakfast', () => {
+    const saturday = day('2026-12-19');
+    expect(saturday.venues.filter((v) => v.group !== 'more' && v.serves.includes('breakfast')).map((v) => v.short)).toEqual(['Hopper', 'Morse', 'Stiles']);
+  });
+  test('halls closed for the recess drop out of the menus, and say why', () => {
+    postMenus('2026-12-17', '2026-12-22');
+    const menu = day('2026-12-22');
+    const find = (short: string) => menu.venues.find((v) => v.short === short)!;
+    expect(find('Pierson')).toMatchObject({ serves: [], closed: 'Closed for winter recess' });
+    expect(find('Silliman')).toMatchObject({ serves: ['breakfast', 'lunch', 'dinner'], closed: null, hours: { dinner: ['17:00', '19:30'] } });
+    expect(Object.values(menu.meals.dinner).flat().some((b) => b.venues.includes('57754'))).toBe(false);
+    expect(menu.meals.dinner.a.length).toBeGreaterThan(0);
+  });
+  test('days when everything is closed are skipped when pointing to the nearest menus', () => {
+    postMenus('2026-12-17', '2026-12-22');
+    postMenus('2026-12-17', '2026-12-25');
+    expect(day('2026-12-26').nearest).toEqual({ before: '2026-12-22', after: null });
+    expect(day('2026-12-25').venues.every((v) => v.serves.length === 0)).toBe(true);
+  });
+  test('open without a posted menu is not the same as not serving', () => {
+    postMenus('2026-12-17', '2026-12-22');
+    const cafe = VENUES.find((v) => v.short === 'West Campus')!;
+    store.saveWeek(cafe.schoolId, cafe.menuTypes[0]!, '2026-12-20', { days: {}, etag: null, fetchedAt: now.toISOString() }, []);
+    expect(hall('2026-12-22', 'West Campus')).toMatchObject({ serves: [], closed: null, noMenu: ['lunch'] });
+    expect(hall('2026-12-22', 'Pierson').noMenu).toEqual([]);
+    expect(hall('2026-12-22', 'Silliman').noMenu).toEqual([]);
+    expect(hall('2026-12-19', 'Pierson').noMenu).toEqual([]);
+  });
+  test("a change that can't be read keeps the menu but claims no hours", () => {
+    const { standard } = store.yale()!;
+    const text = 'Morse dining hall is closed until 5:00 PM';
+    store.saveYale(standard, [{ url: 'https://hospitality.yale.edu/hours-locations/x', title: 'Morse | Modified Hours', text, first: '2026-12-17', last: '2026-12-17', span: null }]);
+    expect(hall('2026-12-17', 'Morse')).toMatchObject({ serves: ['breakfast', 'lunch', 'dinner'], hours: { dinner: null }, note: { text, changesHours: true } });
+  });
+  test("when Yale's site is down or unreadable, the last good hours stay", async () => {
+    const before = day('2026-12-19').venues;
+    site.down = true;
+    await yale.refreshYale();
+    expect(day('2026-12-19').venues).toEqual(before);
+    site.down = false;
+    site.edit = () => '<p>We have a new site!</p>';
+    await yale.refreshYale();
+    expect(day('2026-12-19').venues).toEqual(before);
+  });
+  test('a notice that leaves the list once it is over still counts for that day', async () => {
+    now = new Date('2026-12-19T01:00:00Z'); // Friday, 8 PM: Elm's 9 to 5 day is over
+    site.edit = (html) => html.replace(/<li[^>]*class="reference-card">(?:(?!<\/li>)[\s\S])*elm-ivy-modified-hours[\s\S]*?<\/li>/, '');
+    await yale.refreshYale();
+    expect(store.yale()!.notices.filter((n) => n.title === 'Elm & Ivy | Modified Hours')).toHaveLength(1);
+  });
+  test('a notice Yale withdraws before the day is dropped', async () => {
+    site.edit = (html) => html.replace(/<li[^>]*class="reference-card">(?:(?!<\/li>)[\s\S])*elm-ivy-modified-hours[\s\S]*?<\/li>/, '');
+    await yale.refreshYale();
+    expect(store.yale()!.notices.some((n) => n.title === 'Elm & Ivy | Modified Hours')).toBe(false);
+  });
+  test('old notices are not kept forever', async () => {
+    now = new Date('2027-01-20T17:00:00Z');
+    await yale.refreshYale();
+    const { notices } = store.yale()!;
+    expect(notices.length).toBeGreaterThan(0);
+    expect(notices.every((n) => n.last >= '2027-01-13')).toBe(true);
   });
 });

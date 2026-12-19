@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { defaultMeal, formatTime, todayInNewHaven, venueStatus } from '../../src/shared/time.ts';
+import { defaultMeal, formatTime, ownStudentsOnly, todayInNewHaven, venueStatus } from '../../src/shared/time.ts';
 import { checkDish, type Filters } from '../../src/shared/filter.ts';
 import type { Dish, Venue } from '../../src/shared/types.ts';
 
@@ -7,7 +7,7 @@ const at = (iso: string) => new Date(iso);
 const hall = (over: Partial<Venue> = {}): Venue => ({
   id: '1', name: 'Pierson College', short: 'Pierson', code: 'PC', group: 'c', address: '',
   hours: { breakfast: ['08:00', '11:00'], lunch: ['12:00', '14:00'], dinner: ['17:00', '19:00'] },
-  serves: ['breakfast', 'lunch', 'dinner'], ...over,
+  serves: ['breakfast', 'lunch', 'dinner'], closed: null, noMenu: [], note: null, ownStudents: [], ...over,
 });
 
 describe('New Haven time', () => {
@@ -46,6 +46,10 @@ describe('New Haven time', () => {
     const v = hall({ hours: { breakfast: null, lunch: null, dinner: null } });
     expect(venueStatus(v, 'lunch', '2026-12-17', at('2026-12-17T17:30:00Z'))).toEqual({ state: 'unknown', text: 'Hours not published' });
   });
+  test("a change nobody could read isn't called unpublished", () => {
+    const v = hall({ hours: { breakfast: null, lunch: null, dinner: null }, note: { text: 'x', url: 'y', changesHours: true } });
+    expect(venueStatus(v, 'lunch', '2026-12-17', at('2026-12-17T17:30:00Z'))).toEqual({ state: 'unknown', text: 'Hours changed this day' });
+  });
 });
 
 const dish = (over: Partial<Dish>): Dish => ({
@@ -73,5 +77,25 @@ describe('filters', () => {
   });
   test('avoiding gluten hides wheat as well', () => {
     expect(checkDish(dish({ allergens: ['Wheat'] }), filters({ avoid: ['Gluten'] }))).toBe('excluded');
+  });
+});
+
+describe("times kept for a college's own students", () => {
+  const thursday = '2026-12-17';
+  const early = at('2026-12-17T21:00:00Z'); // 4 PM
+  const during = (start: string, end: string, someWeeks = false) => hall({ ownStudents: [{ span: [start, end], someWeeks }] });
+  test.each<[string, Venue, string | null]>([
+    ['the first part of dinner', during('17:00', '18:15'), 'Own students only until 6:15 PM'],
+    ['all of dinner', during('17:00', '19:00'), 'Own students only'],
+    ['the middle of dinner', during('17:30', '18:30'), 'Own students only 5:30 PM–6:30 PM'],
+    ['only some weeks', during('17:00', '18:00', true), 'Own students only until 6 PM some Thursdays'],
+    ['another meal', during('12:00', '13:00'), null],
+    ['no such time', hall(), null],
+    ['a hall that is not serving', hall({ serves: [], ownStudents: [{ span: ['17:00', '18:15'], someWeeks: false }] }), null],
+  ])('%s', (_name, venue, text) => expect(ownStudentsOnly(venue, 'dinner', thursday, early)).toBe(text));
+  test('it goes away once everyone is let in', () => {
+    expect(ownStudentsOnly(during('17:00', '18:15'), 'dinner', thursday, at('2026-12-17T23:14:00Z'))).toBe('Own students only until 6:15 PM');
+    expect(ownStudentsOnly(during('17:00', '18:15'), 'dinner', thursday, at('2026-12-17T23:15:00Z'))).toBeNull();
+    expect(ownStudentsOnly(during('17:00', '18:15'), 'dinner', '2026-12-18', at('2026-12-17T23:15:00Z'))).toBe('Own students only until 6:15 PM');
   });
 });

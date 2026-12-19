@@ -1,6 +1,8 @@
 import { createContext } from 'preact';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Dish, Nutrition, Venue } from '../shared/types.ts';
+import type { BowlPlan } from '../shared/bowl.ts';
+import { BowlSteps } from './bowl.tsx';
 import { DishArt } from './food-art.tsx';
 import { Icon } from './icons.tsx';
 
@@ -28,7 +30,8 @@ const MINOR_ROWS: [keyof Nutrition, string, string][] = [
   ['potassium', 'Potassium', 'mg'], ['calcium', 'Calcium', 'mg'], ['iron', 'Iron', 'mg'], ['vitaminC', 'Vitamin C', 'mg'], ['vitaminD', 'Vitamin D', 'mcg'],
 ];
 
-function NutritionCard({ dish, halls, titleId }: { dish: Dish; halls: string[]; titleId: string }) {
+function NutritionCard({ dish, halls: serving, bowl, titleId }: { dish: Dish; halls: Venue[]; bowl: BowlPlan | null; titleId: string }) {
+  const halls = serving.map((v) => v.short);
   const n = dish.nutrition;
   const about = dish.source === 'estimate' ? '~' : '';
   return (
@@ -55,6 +58,7 @@ function NutritionCard({ dish, halls, titleId }: { dish: Dish; halls: string[]; 
       ) : (
         <p>Nutrition isn't published for this dish.</p>
       )}
+      {bowl && bowl.steps.length > 0 && <BowlSteps dish={dish} plan={bowl} halls={serving} />}
       <p>
         <strong>Allergens: </strong>
         {dish.allergens.length > 0 ? dish.allergens.join(', ') : dish.allergensKnown ? 'none listed by Yale' : 'not published, so ask the staff'}
@@ -149,10 +153,11 @@ interface CardProps {
   dish: Dish;
   venues: Venue[];
   serving: string[];
+  bowl: BowlPlan | null;
   onClose: () => void;
 }
 
-export function NutritionSheet({ dish, venues, serving, onClose }: CardProps) {
+export function NutritionSheet({ dish, venues, serving, bowl, onClose }: CardProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -166,7 +171,7 @@ export function NutritionSheet({ dish, venues, serving, onClose }: CardProps) {
       onClick={(e) => e.target === dialog.current && back()}>
       <div class="sheet-body">
         <button type="button" class="round sheet-close" aria-label="Close" onClick={back}><Icon name="close" /></button>
-        <NutritionCard dish={dish} halls={names(venues, serving)} titleId="sheet-title" />
+        <NutritionCard dish={dish} halls={venues.filter((v) => serving.includes(v.id))} bowl={bowl} titleId="sheet-title" />
       </div>
     </dialog>
   );
@@ -174,7 +179,7 @@ export function NutritionSheet({ dish, venues, serving, onClose }: CardProps) {
 
 const GAP = 10;
 
-export function NutritionPanel({ opened, dish, venues, serving, onClose, onEnter, onLeave }: CardProps & { onEnter: () => void; onLeave: () => void }) {
+export function NutritionPanel({ opened, dish, venues, serving, bowl, onClose, onEnter, onLeave }: CardProps & { onEnter: () => void; onLeave: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -216,9 +221,7 @@ export function NutritionPanel({ opened, dish, venues, serving, onClose, onEnter
     <div ref={panel} id="nutrition" class="panel" role={opened.pinned ? 'dialog' : 'tooltip'} aria-labelledby="panel-title"
       onPointerEnter={onEnter} onPointerLeave={onLeave}>
       {opened.pinned && <button type="button" class="round sheet-close" aria-label="Close" onClick={onClose}><Icon name="close" /></button>}
-      <NutritionCard dish={dish} halls={names(venues, serving)} titleId="panel-title" />
+      <NutritionCard dish={dish} halls={venues.filter((v) => serving.includes(v.id))} bowl={bowl} titleId="panel-title" />
     </div>
   );
 }
-
-const names = (venues: Venue[], ids: string[]) => venues.filter((v) => ids.includes(v.id)).map((v) => v.short);

@@ -209,6 +209,7 @@ main { padding-block: 24px 48px; }
 .block { padding-top: 10px; }
 .block + .block { margin-top: 8px; }
 .block h3 { padding: 4px var(--inset); font-size: var(--text-lead); font-weight: 800; letter-spacing: -0.01em; }
+.block-hint { padding: 0 var(--inset) 4px; font-size: var(--text-note); color: var(--muted); }
 .heads + .block { margin-top: -40px; }
 .heads + .block h3 { max-width: calc(100% - 9.5rem); }
 .dish { display: grid; grid-template-columns: var(--art) 1fr var(--cols); column-gap: 0; align-items: baseline; width: 100%; min-height: 44px; padding: 4px var(--inset); border: 0; border-radius: var(--radius-small); background: none; text-align: left; transition: background-color 150ms var(--ease); }
@@ -264,6 +265,11 @@ main { padding-block: 24px 48px; }
 .plate ul { margin: 4px -8px 0; }
 .plate-dish { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; min-height: 40px; padding: 8px; border: 0; border-radius: var(--radius-small); background: none; text-align: left; font-weight: 500; transition: background-color 150ms var(--ease); }
 .plate-dish .num { color: var(--muted); }
+.build { display: grid; gap: 6px; margin: 2px 8px 10px; padding: 10px 12px; border-radius: var(--radius-small); background: var(--surface); font-size: var(--text-note); }
+.build-title { font-weight: 750; }
+.build dl { display: grid; gap: 6px; }
+.build dl div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 10px; }
+.build dt { font-weight: 600; }
 .plate-total { display: flex; flex-wrap: wrap; gap: 0 14px; padding-top: 8px; border-top: 1px solid var(--line); }
 .by-numbers { margin-top: 18px; border-top: 1px solid var(--line); }
 .by-numbers summary { padding-inline: 0; }
@@ -284,6 +290,7 @@ main { padding-block: 24px 48px; }
 .facts .doubt { display: flex; gap: 8px; }
 .facts .doubt .icon { margin-top: 2px; }
 .estimate-note { padding: 10px 12px; background: var(--tint); border-radius: var(--radius-small); }
+.facts .build { margin: 0; background: var(--tint); }
 .facts-ingredients { font-size: var(--text-small); color: var(--muted); overflow-wrap: anywhere; }
 .sheet-close { position: absolute; right: 8px; top: 8px; z-index: 1; }
 .sheet { width: 100%; max-width: 560px; max-height: 85dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }

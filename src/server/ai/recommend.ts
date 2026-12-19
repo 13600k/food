@@ -137,7 +137,7 @@ export class PickService {
     const wish = request.text.trim() || `A ${GOALS[goals[0]!].label.toLowerCase()} meal`;
     const prompt = `Meal: ${request.meal}\nCalorie target per plate: ${calorieRange(goals).join(' to ')}\nMenu:\n${rows.join('\n')}\n\nAlready applied: ${describe(limits).join(', ') || 'no limits'}\nRequest: ${JSON.stringify(wish)}`;
     return {
-      key: createHash('sha256').update(`${request.date}\n${prompt.toLowerCase()}`).digest('hex'),
+      key: createHash('sha256').update(`${this.#ai.model}\n${request.date}\n${prompt.toLowerCase()}`).digest('hex'),
       goalLabel: request.goal ? GOALS[request.goal].label : request.text.trim(),
       goals, limits, candidates, listed, prompt,
     };

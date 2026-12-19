@@ -87,6 +87,7 @@ The fourteen colleges' official arms, from Yale Printing and Publishing Services
 
 - Line panel: a plain strip in the line's color over a tinted panel with the halls' emblems and hours. On phones the strip is on the tab, which runs into the panel.
 - Meal picks: one plate from each line, in the same order as the columns, under the same strip.
+- Build steps: under a bowl in a pick and in its nutrition card, a plain box with a station on the left and what to take from it on the right. Dressing comes last. No amounts, because Yale doesn't publish any.
 - Dish row: drawing, name, hall note, then calories, protein and fiber in columns. The whole row is the button.
 - Nutrition card: the same card in a hover panel on desktop and a bottom sheet on phones.
 - Number states: `280` published, `~280` AI estimate, `–` not published, `0` a real zero, icon plus words for doubtful numbers.
@@ -96,4 +97,5 @@ The fourteen colleges' official arms, from Yale Printing and Publishing Services
 - Do name halls in words. Emblems stand alone only in phone tabs, where the open tab's names are right below.
 - Don't use drawings to say anything about allergens or diet. They are hidden from screen readers.
 - Don't color nutrition values as good or bad.
+- Do give the reason and end date when a hall is closed, if Yale does.
 - Don't animate page load. Motion is 150 to 240ms and shows a state change. Header drawings pop in only after someone changes the meal or day.
