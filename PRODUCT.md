@@ -12,7 +12,7 @@ Delegated: TypeScript on Node 24, Hono, Preact and Vite, one Docker container.
 
 ## Users
 
-Yale students deciding where and what to eat, usually on a phone, often minutes before a meal. Desktop matters too.
+The owner, a personal site reachable only over their tailnet. They are deciding where and what to eat at Yale, usually on a phone, often minutes before a meal. Desktop matters too.
 
 ## Product Purpose
 
@@ -28,7 +28,7 @@ Replace the official Nutrislice menu site for everyday use. That site shows one 
 
 - All halls on one page, grouped by shared menu, with each hall's differences marked.
 - Nutrition on every row, with full facts on hover, focus or tap.
-- AI meal picks from a goal or a typed request, across campus by default.
+- AI meal picks from a goal or a typed request: the best plate from each of Yale's three lines, in the same order as the columns. A café fills in only when a line has nothing that fits.
 - Filters for diet, allergens and halls.
 
 ## Constraints
@@ -36,6 +36,7 @@ Replace the official Nutrislice menu site for everyday use. That site shows one 
 - Allergen information is only ever what Yale published. Missing data is never presented as safe.
 - AI nutrition estimates are always labeled. The AI never supplies plate totals.
 - The site says it is unofficial.
+- It uses Yale's logo and the colleges' official emblems because it is private. They come out if it ever goes public.
 
 ## Accessibility
 

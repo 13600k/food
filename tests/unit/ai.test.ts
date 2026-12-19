@@ -229,6 +229,36 @@ describe('meal picks', () => {
     expect(reply.status).toBe('unavailable');
     expect(reply.quick.length).toBeGreaterThan(0);
   });
+  const groupOf = (plate: Plate) => menu.venues.find((v) => v.id === plate.venues[0])!.group;
+  test.each(['lunch', 'dinner'] as const)('quick picks offer one plate from each line at %s', (meal) => {
+    const s = service(fakeAi(() => '{}').fetch);
+    for (const goal of ['fiber', 'protein', 'light', 'balanced', 'plant'] as const) {
+      expect(s.request(request({ goal, meal })).quick.map(groupOf).sort(), goal).toEqual(['a', 'b', 'c']);
+    }
+  });
+  test('one chosen hall still gets three plates', () => {
+    const reply = service(fakeAi(() => '{}').fetch).request(request({ meal: 'dinner', venues: ['57754'] }));
+    expect(reply.quick.map(groupOf)).toEqual(['c', 'c', 'c']);
+  });
+  test('the AI sees the menu split by line, in column order, and is asked for a plate from each', async () => {
+    const ai = fakeAi((p) => JSON.stringify({ plates: [{ dishes: lightest(p, 'PC', 2), why: 'ok' }] }));
+    await settle(service(ai.fetch), request({ meal: 'dinner' }));
+    const [system, prompt] = ai.requests[0]!.messages.map((m) => m.content) as [string, string];
+    expect(system).toMatch(/one plate from each line/i);
+    expect(prompt.match(/^(Gold Line|Blue Line|Purple Line|Cafés):$/gm)!.slice(0, 3)).toEqual(['Gold Line:', 'Blue Line:', 'Purple Line:']);
+    const gold = prompt.slice(prompt.indexOf('Gold Line:'), prompt.indexOf('Blue Line:'));
+    for (const row of rows(gold)) expect(['BF', 'MY', 'SM', 'TD']).toEqual(expect.arrayContaining(row.halls));
+  });
+  test('when the AI offers two plates from one line, the other lines come first', async () => {
+    const ai = fakeAi((p) => {
+      const at = (hall: string) => rows(p).filter((r) => r.halls.includes(hall)).map((r) => r.n);
+      const [pc, mc, bf] = [at('PC'), at('MC'), at('BF')];
+      const plates = [[pc[0], pc[1]], [pc[2], pc[3]], [mc[0], mc[1]], [bf[0], bf[1]]];
+      return JSON.stringify({ plates: plates.map((dishes, i) => ({ dishes, why: `plate ${'abcd'[i]}` })) });
+    });
+    const reply = await settle(service(ai.fetch), request({ goal: null, text: 'anything good', meal: 'dinner' }));
+    expect(reply.ai.map(groupOf).sort()).toEqual(['a', 'b', 'c']);
+  });
   test('filters hold for both quick and AI picks', async () => {
     const filters = { diet: 'vegetarian' as const, avoid: ['Milk' as const] };
     const ai = fakeAi((p) => JSON.stringify({ plates: [{ dishes: lightest(p, 'MC', 2), why: 'ok' }] }));

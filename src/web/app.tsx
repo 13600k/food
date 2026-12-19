@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { artForMenu, headerArt, type ArtId } from '../shared/food-art.ts';
 import { GOALS } from '../shared/goals.ts';
 import { addDays, defaultMeal, formatTime, todayInNewHaven } from '../shared/time.ts';
 import { type DayMenu, type GroupId, type MealId, type Venue } from '../shared/types.ts';
 import { Column, listHalls } from './column.tsx';
+import { Crest } from './crest.tsx';
 import { Ask, DateNav, longDate, MealTabs, Toolbar } from './controls.tsx';
+import { DishArtMap, FoodArt, FoodSprite } from './food-art.tsx';
 import { useDay, useMedia, useNow, usePicks, useView } from './data.ts';
 import { Icon } from './icons.tsx';
 import { NutritionPanel, NutritionProvider, NutritionSheet, useNutrition } from './nutrition.tsx';
 import { Picks } from './picks.tsx';
 import { arrange, visibleVenues } from './view.ts';
+import { YaleLogo } from './yale-logo.tsx';
 
 const GROUPS: GroupId[] = ['a', 'b', 'c', 'more'];
 const MEAL_NAMES: Record<MealId, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner' };
@@ -45,6 +49,13 @@ export function App() {
   }, [menu, state.venues, stars]);
   const group = groups.find((g) => g.id === state.group) ?? groups[0];
 
+  const art = useMemo(() => (menu ? artForMenu(menu) : {}), [menu]);
+  const spread = useMemo(() => (menu ? headerArt(menu, meal) : []), [menu, meal]);
+  // The header drawings stay still on arrival, and pop in once someone changes the meal or day.
+  const arrived = useRef(state);
+  const moved = useRef(false);
+  moved.current ||= state.meal !== arrived.current.meal || state.date !== arrived.current.date;
+
   const clearFilters = () => go({ diet: null, avoid: [], venues: [] });
   const range = menu?.range ?? { first: addDays(today, -7), last: addDays(today, 20) };
   const open = nutrition.opened;
@@ -54,10 +65,11 @@ export function App() {
     : [];
 
   return (
-    <NutritionProvider value={nutrition.context}>
+    <DishArtMap.Provider value={art}><NutritionProvider value={nutrition.context}>
+      <FoodSprite />
       <a class="skip" href="#menus">Skip to menus</a>
       <header class="masthead">
-        <a class="brand" href="/">Yale Menus</a>
+        <a class="brand" href="/" aria-label="Yale Menus"><YaleLogo /> Menus</a>
         {menu?.updatedAt && <Updated menu={menu} />}
       </header>
       <nav class="when" aria-label="Date and meal">
@@ -67,19 +79,22 @@ export function App() {
         </div>
       </nav>
 
-      <div class="ask-band"><Ask state={state} go={go} /></div>
+      <div class="hero">
+        <h1><span class="meal">{mealNames[meal]}</span><span class="vh">, </span><span class="day">{longDate(date)}</span></h1>
+        <Spread key={`${date} ${meal}`} art={spread} moved={moved.current} />
+        <Ask state={state} go={go} />
+      </div>
 
       <main id="menus" tabIndex={-1}>
-        <h1>{mealNames[meal]}, {longDate(date)}</h1>
         {menu?.stale && (
           <p class="notice"><Icon name="alert" /> Nutrislice isn't responding, so these menus may be out of date.</p>
         )}
         {picks.asking && hasMenus && menu && (
-          <Picks reply={picks.reply} failed={picks.failed} menu={menu} meal={meal} mealName={mealNames[meal]} now={now}
+          <Picks reply={picks.reply} failed={picks.failed} menu={menu} meal={meal} mealName={mealNames[meal]} now={now} columns={groups.map((g) => g.id)}
             label={state.goal ? GOALS[state.goal].label : `“${state.text}”`} onRetry={picks.retry} onClose={() => go({ goal: null, text: '' })} />
         )}
         {failed ? (
-          <div class="empty"><p>Menus couldn't load. Check your connection to the tailnet.</p><button type="button" class="primary" onClick={retry}>Try again</button></div>
+          <div class="empty"><FoodArt id="plate" /><p>Menus couldn't load. Check your connection to the tailnet.</p><button type="button" class="primary" onClick={retry}>Try again</button></div>
         ) : !menu ? (
           <Skeleton />
         ) : !hasMenus ? (
@@ -90,9 +105,9 @@ export function App() {
             {narrow && group && groups.length > 1 && (
               <div class="group-tabs" role="group" aria-label="Halls">
                 {groups.map((g) => (
-                  <button key={g.id} type="button" aria-pressed={g.id === group.id} onClick={() => go({ group: g.id }, { replace: true })}
+                  <button key={g.id} type="button" data-line={g.id} aria-pressed={g.id === group.id} onClick={() => go({ group: g.id }, { replace: true })}
                     aria-label={g.id === 'more' ? 'More places' : listHalls(g.venues.map((v) => v.short))}>
-                    {g.id === 'more' ? 'More places' : g.venues.map((v) => v.code).join(' ')}
+                    {g.id === 'more' ? 'More places' : <span class="tab-crests">{g.venues.map((v) => <Crest key={v.id} venue={v.id} />)}</span>}
                   </button>
                 ))}
               </div>
@@ -109,7 +124,7 @@ export function App() {
 
       <footer>
         <p>Unofficial, and not run by Yale. Menus, hours and allergens come from <a href="https://yalehospitality.nutrislice.com/">Yale Hospitality on Nutrislice</a>.</p>
-        <p>Numbers marked ~ are rough AI estimates. Halls may keep different hours around breaks.</p>
+        <p>Numbers marked ~ are rough AI estimates. Halls may keep different hours around breaks. Drawings show the kind of dish, not how it looks today.</p>
       </footer>
 
       {open && openDish && menu && (touch ? (
@@ -118,7 +133,16 @@ export function App() {
         <NutritionPanel opened={open} dish={openDish} venues={menu.venues} serving={serving} onClose={nutrition.close}
           onEnter={nutrition.keep} onLeave={nutrition.context.leave} />
       ))}
-    </NutritionProvider>
+    </NutritionProvider></DishArtMap.Provider>
+  );
+}
+
+/** Today's menu as a picture: what the colleges are serving, standing along the bottom of the header. */
+function Spread({ art, moved }: { art: ArtId[]; moved: boolean }) {
+  return (
+    <div class="spread" data-moved={moved || undefined} style={{ '--count': art.length }} aria-hidden="true">
+      {art.map((id, i) => <div key={id} style={{ '--i': i }}><FoodArt id={id} cutOut /></div>)}
+    </div>
   );
 }
 
@@ -154,7 +178,7 @@ function Menus({ menu, meal, mealName, date, now, state, groups, clearFilters, g
       {colleges.length > 0 && (
         <div class="columns" data-count={colleges.length}>
           {colleges.map((g) => (
-            <Column key={g.id} title={g.venues.map((v) => v.short).join(', ')} venues={g.venues}
+            <Column key={g.id} group={g.id} title={g.venues.map((v) => v.short).join(', ')} venues={g.venues}
               menu={arrange(menu.meals[meal][g.id], menu.dishes, state)} {...common} />
           ))}
         </div>
@@ -165,7 +189,7 @@ function Menus({ menu, meal, mealName, date, now, state, groups, clearFilters, g
           {closed.length > 0 && <p class="where">Not serving {mealName.toLowerCase()}: {listHalls(closed.map((v) => v.short))}.</p>}
           <div class="columns">
             {places.map((v) => (
-              <Column key={v.id} title={v.name} subtitle={v.address} venues={[v]}
+              <Column key={v.id} group="more" title={v.name} subtitle={v.address} venues={[v]}
                 menu={arrange(menu.meals[meal].more.filter((b) => b.venues.includes(v.id)), menu.dishes, state)} {...common} />
             ))}
           </div>
@@ -200,6 +224,7 @@ function NoMenus({ menu, date, onPick }: { menu: DayMenu; date: string; onPick: 
   const { before, after } = menu.nearest;
   return (
     <div class="empty">
+      <FoodArt id="plate" />
       <p>No menus are published for {longDate(date)}. The halls may be closed, or the menu isn't posted yet.</p>
       <p class="empty-links">
         {before && <button type="button" class="primary" onClick={() => onPick(before)}>Go to {longDate(before)}</button>}

@@ -1,7 +1,10 @@
 import { venueStatus } from '../shared/time.ts';
-import type { DayMenu, Dish, MealId, PicksResponse, Plate } from '../shared/types.ts';
+import type { DayMenu, Dish, GroupId, MealId, PicksResponse, Plate } from '../shared/types.ts';
+import { Crest } from './crest.tsx';
+import { DishArt } from './food-art.tsx';
 import { Icon } from './icons.tsx';
 import { amount, useDishButton } from './nutrition.tsx';
+import { fillLines, inColumnOrder } from './view.ts';
 
 function PlateDish({ dish }: { dish: Dish }) {
   return (
@@ -16,20 +19,27 @@ function PlateDish({ dish }: { dish: Dish }) {
 
 const orList = new Intl.ListFormat('en', { type: 'disjunction' });
 
-function PlateView({ plate, menu, meal, now }: { plate: Plate; menu: DayMenu; meal: MealId; now: Date }) {
+function PlateView({ plate, menu, meal, now, filledIn }: { plate: Plate; menu: DayMenu; meal: MealId; now: Date; filledIn: boolean }) {
   const halls = menu.venues.filter((v) => plate.venues.includes(v.id));
+  const group = halls[0]?.group ?? 'more';
   const states = new Set(halls.map((v) => venueStatus(v, meal, menu.date, now).text));
   const about = plate.estimated ? '~' : '';
   const t = plate.totals;
+  const dishes = plate.dishes.map((id) => menu.dishes[id]).filter((d) => d !== undefined);
   return (
-    <li class="plate">
+    <li class="plate" data-line={group}>
+      <div class="plate-picture" aria-hidden="true">
+        <div class="plate-food">{dishes.map((d) => <DishArt key={d.id} dish={d} />)}</div>
+        <div class="plate-crests">{halls.map((v) => <Crest key={v.id} venue={v.id} />)}</div>
+      </div>
       <h3>{orList.format(halls.map((v) => v.short))}</h3>
       <p class="plate-hours">{states.size === 1 ? [...states][0] : 'Hours vary by hall'}</p>
       <p>{plate.reason}</p>
-      <ul>{plate.dishes.map((id) => menu.dishes[id]).filter((d) => d !== undefined).map((d) => <PlateDish key={d.id} dish={d} />)}</ul>
+      <ul>{dishes.map((d) => <PlateDish key={d.id} dish={d} />)}</ul>
       <p class="plate-total">
         <strong>{about}{Math.round(t.calories)} cal</strong> <span>{about}{Math.round(t.protein)}g protein</span> <span>{about}{Math.round(t.fiber)}g fiber</span>
       </p>
+      {filledIn && <p class="fine">Picked by the numbers, not the AI.</p>}
       {plate.estimated && <p class="fine">Includes a rough AI estimate.</p>}
     </li>
   );
@@ -43,13 +53,15 @@ interface Props {
   mealName: string;
   label: string;
   now: Date;
+  /** Groups in the order their columns are shown. */
+  columns: GroupId[];
   onClose: () => void;
   onRetry: () => void;
 }
 
-export function Picks({ reply, failed, menu, meal, mealName, label, now, onClose, onRetry }: Props) {
-  const plates = (list: Plate[]) => (
-    <ul class="plates">{list.map((p) => <PlateView key={p.dishes.join()} plate={p} menu={menu} meal={meal} now={now} />)}</ul>
+export function Picks({ reply, failed, menu, meal, mealName, label, now, columns, onClose, onRetry }: Props) {
+  const plates = (list: Plate[], chosen = list) => (
+    <ul class="plates">{inColumnOrder(list, menu.venues, columns).map((p) => <PlateView key={p.dishes.join()} plate={p} menu={menu} meal={meal} now={now} filledIn={!chosen.includes(p)} />)}</ul>
   );
   const none = reply && reply.quick.length === 0 && reply.ai.length === 0;
   return (
@@ -69,7 +81,7 @@ export function Picks({ reply, failed, menu, meal, mealName, label, now, onClose
         {failed && <> <button type="button" class="link" onClick={onRetry}>Try again</button></>}
       </p>
       {reply?.status === 'pending' && <div class="progress" aria-hidden="true" />}
-      {reply && reply.ai.length > 0 && plates(reply.ai)}
+      {reply && reply.ai.length > 0 && plates(fillLines(reply.ai, reply.quick, menu.venues), reply.ai)}
       {reply && reply.quick.length > 0 && (reply.ai.length > 0 ? (
         <details class="by-numbers"><summary>Best by the numbers alone</summary>{plates(reply.quick)}</details>
       ) : plates(reply.quick))}

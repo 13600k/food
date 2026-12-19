@@ -1,6 +1,9 @@
 import { useState } from 'preact/hooks';
-import type { Dish, MealId, Venue } from '../shared/types.ts';
+import { venueStatus } from '../shared/time.ts';
+import type { Dish, GroupId, MealId, Venue } from '../shared/types.ts';
 import { venueTag } from '../shared/venue-tag.ts';
+import { Crest, hasCrest } from './crest.tsx';
+import { DishArt } from './food-art.tsx';
 import { Icon } from './icons.tsx';
 import { amount, useDishButton } from './nutrition.tsx';
 import type { Sort } from './url.ts';
@@ -13,6 +16,7 @@ export function DishRow({ dish, tag, sort, portion }: { dish: Dish; tag: string 
   return (
     <li>
       <button {...button} class="dish">
+        <DishArt dish={dish} />
         <span class="dish-name">{dish.name}</span>
         {(['calories', 'protein', 'fiber'] as const).map((key) => (
           <span key={key} class={`num ${sort === key ? 'sorted' : ''}`}>{amount(dish, key)}</span>
@@ -90,6 +94,7 @@ const summarize = (labels: string[]) => (labels.length > 4 ? `${labels.slice(0, 
 export const listHalls = (names: string[]) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
 
 interface ColumnProps {
+  group: GroupId;
   title: string;
   subtitle?: string;
   venues: Venue[];
@@ -104,16 +109,23 @@ interface ColumnProps {
   onClearFilters: () => void;
 }
 
-export function Column({ title, subtitle, venues, menu, meal, mealName, date, now, sort, searching, onSort, onClearFilters }: ColumnProps) {
+export function Column({ group, title, subtitle, venues, menu, meal, mealName, date, now, sort, searching, onSort, onClearFilters }: ColumnProps) {
   const serving = venues.filter((v) => v.serves.includes(meal));
   const daily = menu.blocks.filter((b) => b.section === 'menu');
   const always = menu.blocks.filter((b) => b.section === 'always');
   const shared = { venues: serving, sort, showTags: serving.length > 1 };
   const hidden = menu.excluded + menu.unknown;
+  const crests = venues.every((v) => hasCrest(v.id));
+  const isOff = (v: Venue) => !v.serves.includes(meal) || venueStatus(v, meal, date, now).state === 'closed';
   return (
-    <section class="column" aria-label={title}>
+    <section class="column" data-line={group} aria-label={title}>
       <header>
-        <h2>{title}</h2>
+        <h2 class={crests ? 'vh' : undefined}>{title}</h2>
+        {crests && (
+          <ul class="halls" aria-hidden="true">
+            {venues.map((v) => <li key={v.id} data-off={isOff(v) || undefined}><Crest venue={v.id} />{v.short}</li>)}
+          </ul>
+        )}
         {subtitle && <p class="where">{subtitle}</p>}
         <ul class="hours">
           {hallSummary(venues, meal, date, now).map((line) => (

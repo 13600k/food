@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto';
 import { AVOIDABLE, checkDish, type Avoidable, type Diet, type Filters } from '../../shared/filter.ts';
 import { GOALS, PRESETS, type GoalId } from '../../shared/goals.ts';
 import { addDays, todayInNewHaven } from '../../shared/time.ts';
-import { MEALS, type DayMenu, type Dish, type MealId, type PicksResponse, type Plate } from '../../shared/types.ts';
+import { MEALS, type DayMenu, type Dish, type GroupId, type MealId, type PicksResponse, type Plate } from '../../shared/types.ts';
+import { LINES } from '../groups.ts';
 import type { Store } from '../store.ts';
 import type { AiClient, Priority } from './client.ts';
-import { calorieRange, findCandidates, makePlate, plainReason, quickPlates, type Candidate } from './plates.ts';
+import { calorieRange, findCandidates, makePlate, onePerLine, plainReason, quickPlates, type Candidate } from './plates.ts';
 import { understand } from './understand.ts';
 
 export interface PickRequest {
@@ -54,11 +55,11 @@ const PER_GROUP_PRESET = 12;
 const PER_GROUP_TYPED = 24;
 
 const SYSTEM = `You pick meals for a student from today's dining hall menu.
-Each menu line is: number|dish|calories|protein g|carbs g|fat g|fiber g|hall codes
-Build 3 different plates that best fit the request. Rules:
+The menu is split into lines, which are groups of halls that share a kitchen. Each dish is: number|dish|calories|protein g|carbs g|fat g|fiber g|hall codes
+Build 3 different plates that best fit the request: one plate from each line, the best it has. Only if a line has nothing that fits, use a second plate from another line or a café. Rules:
 - Each plate has 2 to 4 dishes that taste good together as one meal, with at least one main dish.
-- All dishes on a plate must share at least one hall code.
-- Make the plates clearly different: never use the same main, bowl or salad on two plates. Put the best plate first.
+- All dishes on a plate must come from the same line and share at least one hall code.
+- Make the plates clearly different: never use the same main, bowl or salad on two plates.
 - Keep each plate inside the calorie target unless the request asks for something else. Add up the calories before you answer.
 - "why" is one plain sentence under 18 words about the food. No digits, no health claims, no hall names. Call plant-based meat (Impossible, Beyond, Morningstar, vegan) plant-based.
 - If the request rules something out, list it in "avoid", using only: ${AVOIDABLE.join(', ')}. If it asks for a diet, set "diet" to "vegetarian" or "vegan", else null.
@@ -128,9 +129,10 @@ export class PickService {
     const candidates = findCandidates(menu, request.meal, goals, request.venues, allows(limits));
     const listed = shortlist(candidates, request.text ? PER_GROUP_TYPED : PER_GROUP_PRESET);
     const codes = new Map(menu.venues.map((v) => [v.id, v.code]));
-    const rows = listed.map(({ dish, venues }, i) => {
+    const rows = listed.map(({ dish, venues, group }, i) => {
       const n = dish.nutrition!;
-      return [i + 1, dish.name.replaceAll('|', '/'), n.calories, n.protein, n.carbs, n.fat, n.fiber, venues.map((v) => codes.get(v)).join(' ')].join('|');
+      const heading = group === listed[i - 1]?.group ? '' : `${LINES[group] ?? 'Cafés'}:\n`;
+      return heading + [i + 1, dish.name.replaceAll('|', '/'), n.calories, n.protein, n.carbs, n.fat, n.fiber, venues.map((v) => codes.get(v)).join(' ')].join('|');
     });
     const wish = request.text.trim() || `A ${GOALS[goals[0]!].label.toLowerCase()} meal`;
     const prompt = `Meal: ${request.meal}\nCalorie target per plate: ${calorieRange(goals).join(' to ')}\nMenu:\n${rows.join('\n')}\n\nAlready applied: ${describe(limits).join(', ') || 'no limits'}\nRequest: ${JSON.stringify(wish)}`;
@@ -160,9 +162,13 @@ export class PickService {
 
 const NO_FILTERS: Filters = { diet: null, avoid: [] };
 
+const GROUP_ORDER: GroupId[] = ['a', 'b', 'c', 'more'];
+
 /** Keeps room for each group, so one kitchen's menu can't crowd out the rest. */
 function shortlist(candidates: Candidate[], perGroup: number): Candidate[] {
-  return Object.values(Object.groupBy(candidates, (c) => c.group)).flatMap((group = []) => {
+  const groups = Object.groupBy(candidates, (c) => c.group);
+  return GROUP_ORDER.flatMap((id) => {
+    const group = groups[id] ?? [];
     const daily = group.filter((c) => c.section === 'menu').slice(0, Math.ceil(perGroup * 0.75));
     const always = group.filter((c) => c.section === 'always').slice(0, perGroup - daily.length);
     return [...daily, ...always];
@@ -196,7 +202,8 @@ function readLimits(reply: Record<string, unknown>): Filters {
 }
 
 function readPlates(reply: Record<string, unknown>, listed: Candidate[], allowed: (dish: Dish) => boolean, goals: GoalId[], mostCalories: number): Plate[] {
-  const plates: Plate[] = [];
+  type Offer = { plate: Plate; group: GroupId };
+  const plates: Offer[] = [];
   for (const raw of Array.isArray(reply?.plates) ? reply.plates : []) {
     const numbers = [...new Set((Array.isArray(raw?.dishes) ? raw.dishes : []).map(Number))] as number[];
     const chosen = numbers.map((n) => listed[n - 1]);
@@ -204,10 +211,10 @@ function readPlates(reply: Record<string, unknown>, listed: Candidate[], allowed
     if (!chosen.every((c): c is Candidate => c !== undefined && allowed(c.dish))) continue;
     const plate = makePlate(chosen, '');
     if (!plate || plate.totals.calories > mostCalories) continue;
-    if (plates.some((p) => plate.dishes.filter((d) => p.dishes.includes(d)).length * 2 > plate.dishes.length)) continue;
     const why = typeof raw.why === 'string' ? raw.why.trim() : '';
-    plates.push({ ...plate, reason: why && why.length <= 160 && !/\d/.test(why) ? why : plainReason(plate.totals, goals) });
-    if (plates.length === 3) break;
+    plates.push({ plate: { ...plate, reason: why && why.length <= 160 && !/\d/.test(why) ? why : plainReason(plate.totals, goals) }, group: chosen[0]!.group });
   }
-  return plates;
+  const repeats = ({ plate }: Offer, kept: Offer[]) =>
+    kept.some((k) => plate.dishes.filter((d) => k.plate.dishes.includes(d)).length * 2 > plate.dishes.length);
+  return onePerLine(plates, (p) => p.group, repeats).map((p) => p.plate);
 }

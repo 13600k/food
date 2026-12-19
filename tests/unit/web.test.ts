@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readUrl, writeUrl, type ViewState } from '../../src/web/url.ts';
-import { arrange, hallSummary, visibleVenues } from '../../src/web/view.ts';
-import type { Block, Dish, Nutrition, Venue } from '../../src/shared/types.ts';
+import { arrange, fillLines, hallSummary, inColumnOrder, visibleVenues } from '../../src/web/view.ts';
+import type { Block, Dish, Nutrition, Plate, Venue } from '../../src/shared/types.ts';
 
 const base: ViewState = { date: null, meal: null, group: null, goal: null, text: '', search: '', sort: 'menu', diet: null, avoid: [], venues: [] };
 
@@ -74,6 +74,27 @@ describe('hall hours in a column heading', () => {
     expect(hallSummary([venue('Hopper', null, false), venue('Morse', ['17:00', '20:00'])], 'dinner', '2026-12-17', now).at(-1))
       .toEqual({ text: 'Not serving', state: 'none', halls: ['Hopper'] });
   });
+});
+
+test('suggested plates follow the columns, whatever order those are in', () => {
+  const venues = [['x', 'a'], ['y', 'b'], ['z', 'c'], ['w', 'more']].map(([id, group]) => ({ ...venue(id!, null), group }) as Venue);
+  const plates = ['w', 'z', 'x', 'y'].map((id) => ({ venues: [id] }) as Plate);
+  const order = (columns: Venue['group'][]) => inColumnOrder(plates, venues, columns).map((p) => p.venues[0]);
+  expect(order(['a', 'b', 'c', 'more'])).toEqual(['x', 'y', 'z', 'w']);
+  expect(order(['c', 'a', 'b', 'more'])).toEqual(['z', 'x', 'y', 'w']);
+});
+
+describe('when the AI leaves a line without a plate', () => {
+  const venues = [['x', 'a'], ['y', 'b'], ['z', 'c'], ['w', 'more']].map(([id, group]) => ({ ...venue(id!, null), group }) as Venue);
+  const plate = (id: string, reason: string) => ({ venues: [id], dishes: [reason], reason }) as Plate;
+  const quick = ['x', 'y', 'z'].map((id) => plate(id, 'numbers'));
+  const fill = (ai: Plate[]) => fillLines(ai, quick, venues).map((p) => `${p.venues[0]} ${p.reason}`);
+  test('the best by the numbers takes its place', () => expect(fill([plate('x', 'ai'), plate('z', 'ai')])).toEqual(['x ai', 'z ai', 'y numbers']));
+  test('a full answer is left alone', () => {
+    expect(fill([plate('x', 'ai'), plate('y', 'ai'), plate('z', 'ai')])).toEqual(['x ai', 'y ai', 'z ai']);
+    expect(fill([plate('x', 'ai'), plate('y', 'ai'), plate('w', 'ai')])).toEqual(['x ai', 'y ai', 'w ai']);
+  });
+  test('with no AI plates there is nothing to fill', () => expect(fill([])).toEqual([]));
 });
 
 test('a hall filter narrows the halls shown, and no filter shows all', () => {

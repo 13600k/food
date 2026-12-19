@@ -37,5 +37,7 @@ Tests use saved menus from December 17 and 19, 2026, so they work when the halls
 
 ## Good to know
 
-- Hall groups are listed in `src/server/groups.ts`. If Yale reshuffles its rotations, move halls there. Hall labels on dishes come from live menus either way.
+- Each dish's drawing is chosen from its name by `src/shared/food-art.ts`. Run `npm run art:check` now and then to list recent dishes no rule recognizes; they get a drawing for their station until you add one. `npm run art:check -- --save` also updates the dish list the tests use.
+- The college emblems in `src/web/crests` and the logo in `src/web/yale-logo.tsx` belong to Yale. They're fine on a private site, but remove them before making this site or repository public.
+- Hall groups are listed in `src/server/groups.ts`. Yale calls them the Gold, Blue and Purple Lines and marks each hall's logo on Nutrislice with a dot in that color, so check there if it reshuffles its rotations, and move halls to match. Hall labels on dishes come from live menus either way.
 - AI estimates are rough. On 20 dishes with known values, about half were within 35% on calories.
