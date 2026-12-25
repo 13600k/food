@@ -32,8 +32,8 @@ Tests use saved menus from December 17 and 19, 2026, so they work when the halls
 | Setting | Default | Meaning |
 |---|---|---|
 | `DERBY_API_KEY` | none | Key for the model gateway. Without it, menus still work. |
-| `AI_BASE_URL` | `http://100.108.180.68:8787/v1` | OpenAI-compatible endpoint |
-| `AI_MODEL` | `Qwen 3.8` | Model name, spelled as the gateway lists it |
+| `AI_BASE_URL` | `http://derby2.tailb804be.ts.net:8420/v1` | OpenAI-compatible endpoint |
+| `AI_MODEL` | `qwen-3.8` | Model name, spelled as the gateway lists it |
 | `HOST`, `PORT` | `127.0.0.1`, `5940` | Where to listen |
 | `DATA_DIR` | `data` | Where the SQLite file goes |
 
